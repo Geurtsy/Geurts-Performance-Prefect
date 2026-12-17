@@ -1,3 +1,7 @@
+# Geurts Performance Prefect 1.44.4
+
+- Added **Show overlay** in Settings → Overlay and in the tray menu, plus **Hide overlay** in the overlay's right-click menu. The preference survives restarts. Prefect continues monitoring in the background, and the tray icon can open Settings while the overlay is off.
+
 # Geurts Performance Prefect 1.44.3
 
 - Power presets now adapt to each PC instead of cancelling the entire preset when a CPU, parking, sleep, display or battery setting is missing or locked. Checks Windows' advertised numeric ranges before writing, including the zero core-parking maximum found on HeatExhaust. Unsupported AC/battery values are skipped and reported with the confirmed-value count; existing plans and global setting definitions are preserved.

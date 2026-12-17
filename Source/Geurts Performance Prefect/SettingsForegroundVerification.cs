@@ -88,6 +88,36 @@ internal static class SettingsForegroundVerification
             check(IsActive() && panel.WindowState == WindowState.Maximized && overlay.WindowState == WindowState.Normal,
                 "Reopening minimized Settings restores full-screen Settings alongside the HUD");
         }
+        panel.MinimiseToTrayToggle.IsChecked = false;
+        panel.ShowOverlayToggle.IsChecked = false;
+        check(!overlay.IsVisible && !overlay.ShowInTaskbar && IsActive() && !overlay.ShowOverlayTrayItem.Checked,
+            "Turning off the overlay in Settings hides the native HUD and leaves Settings active even in taskbar mode");
+        overlay.Receive(snapshot with { CpuUsage = 41 });
+        overlay.RestoreOverlay();
+        overlay.OpenSettings();
+        check(!overlay.IsVisible && IsActive() && overlay.MetricRows[Metric.CpuUsage].ValueText.Contains("41"),
+            "The disabled HUD stays hidden when opening Settings or restoring, and still receives readings");
+        overlay.SaveSettings();
+        var reloaded = new OverlayWindow(overlay.Store, overlay.Store.Load(), verification: true);
+        try
+        {
+            var shown = false;
+            reloaded.IsVisibleChanged += (_, _) => shown |= reloaded.IsVisible;
+            reloaded.Start();
+            check(!shown && !reloaded.IsVisible && !reloaded.ShowInTaskbar && !reloaded.ShowOverlayTrayItem.Checked,
+                "Restarting with the saved off preference starts without showing the HUD");
+        }
+        finally { reloaded.Close(); }
+        overlay.ShowOverlayTrayItem.PerformClick();
+        check(overlay.IsVisible && overlay.ShowInTaskbar && panel.ShowOverlayToggle.IsChecked == true,
+            "The tray switch brings back the HUD and synchronises Settings");
+        overlay.ShowOverlayTrayItem.PerformClick();
+        check(!overlay.IsVisible && panel.ShowOverlayToggle.IsChecked == false,
+            "The tray switch can hide the HUD and synchronise Settings");
+        overlay.OpenSettings();
+        panel.ShowOverlayToggle.IsChecked = true;
+        check(overlay.IsVisible && overlay.ShowOverlayTrayItem.Checked && IsActive(),
+            "Turning the HUD back on from Settings keeps Settings active");
         overlay.Receive(snapshot);
         panel.MinimiseToTrayToggle.IsChecked = originalTrayMode;
     }

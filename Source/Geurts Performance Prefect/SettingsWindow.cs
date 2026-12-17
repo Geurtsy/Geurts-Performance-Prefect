@@ -68,6 +68,7 @@ public sealed class SettingsWindow : Window
     string driveSignature = "";
     public CheckBox TopmostToggle { get; }
     public CheckBox MinimiseToTrayToggle { get; }
+    internal CheckBox ShowOverlayToggle { get; } = new() { Content = "Show overlay", Margin = new Thickness(0,0,0,12) };
     public CheckBox AutoAvoidToggle { get; }
     public ComboBox OverlayMonitorSelector { get; } = new();
     public ComboBox HudLayoutSelector { get; } = new();
@@ -76,7 +77,12 @@ public sealed class SettingsWindow : Window
     void SyncHudControls()
     {
         updatingHudControls = true;
-        try { HudLayoutSelector.SelectedValue = overlay.Settings.HudLayout; TopmostToggle.IsChecked = overlay.Settings.AlwaysOnTop; }
+        try
+        {
+            ShowOverlayToggle.IsChecked = overlay.Settings.OverlayEnabled;
+            HudLayoutSelector.SelectedValue = overlay.Settings.HudLayout;
+            TopmostToggle.IsChecked = overlay.Settings.AlwaysOnTop;
+        }
         finally { updatingHudControls = false; }
     }
     bool updatingMonitors;
@@ -286,6 +292,9 @@ public sealed class SettingsWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Sections.Items.Add(new TabItem { Header = "Programs and Features", Content = programsScroll });
         stack = AddTab("Overlay");
+        ShowOverlayToggle.IsChecked = overlay.Settings.OverlayEnabled;
+        ShowOverlayToggle.Checked += (_, _) => { if (!updatingHudControls) overlay.SetOverlayEnabled(true); };
+        ShowOverlayToggle.Unchecked += (_, _) => { if (!updatingHudControls) overlay.SetOverlayEnabled(false); };
         var toggles = Panel();
         foreach (var metric in MetricInfo.All)
         {

@@ -234,6 +234,8 @@ public sealed class OverlayWindow : Window
     readonly Forms.ContextMenuStrip trayMenu = new();
     readonly MenuItem autoAvoidMenuItem;
     public Forms.ToolStripMenuItem AutoAvoidTrayItem { get; }
+    internal Forms.ToolStripMenuItem ShowOverlayTrayItem { get; }
+    readonly Forms.ToolStripItem restoreTrayItem, minimiseTrayItem;
     internal Forms.ToolStripMenuItem RestartTrayItem { get; }
     Task? worker;
     SettingsWindow? settingsWindow;
@@ -263,7 +265,7 @@ public sealed class OverlayWindow : Window
         Title = "Geurts Performance Prefect"; Width = 318; SizeToContent = SizeToContent.WidthAndHeight;
         Icon = Branding.WindowIcon;
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; Background = Brushes.Transparent;
-        ShowInTaskbar = !settings.MinimiseToTray; Topmost = settings.AlwaysOnTop;
+        Topmost = settings.AlwaysOnTop;
         Left = settings.Left; Top = settings.Top;
         surface = new Border { Width = 318, Background = Palette.Background, BorderBrush = Palette.Track, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(13), Padding = new Thickness(14) };
         var stack = new StackPanel(); surface.Child = stack; Content = surface;
@@ -331,6 +333,7 @@ public sealed class OverlayWindow : Window
         autoAvoidMenuItem = new MenuItem { Header = "Auto-avoid", IsCheckable = true, IsChecked = Settings.AutoAvoid };
         autoAvoidMenuItem.Click += (_, _) => SetAutoAvoid(autoAvoidMenuItem.IsChecked); menu.Items.Add(autoAvoidMenuItem);
         var minimiseItem = new MenuItem { Header = "Minimise" }; minimiseItem.Click += (_, _) => Minimise(); menu.Items.Add(minimiseItem);
+        var hideOverlayItem = new MenuItem { Header = "Hide overlay" }; hideOverlayItem.Click += (_, _) => SetOverlayEnabled(false); menu.Items.Add(hideOverlayItem);
         var settingsItem = new MenuItem { Header = "Settings" }; settingsItem.Click += (_, _) => OpenSettings(); menu.Items.Add(settingsItem);
         var installationItem = new MenuItem { Header = "Open Installation Folder" }; installationItem.Click += (_, _) => OpenInstallationFolder(); menu.Items.Add(installationItem);
         var shortcutItem = new MenuItem { Header = "Create desktop shortcut" }; shortcutItem.Click += (_, _) => CreateDesktopShortcut(); menu.Items.Add(shortcutItem);
@@ -349,8 +352,11 @@ public sealed class OverlayWindow : Window
         };
         AutoAvoidTrayItem = new Forms.ToolStripMenuItem("Auto-avoid") { CheckOnClick = true, Checked = Settings.AutoAvoid };
         AutoAvoidTrayItem.Click += (_, _) => Dispatcher.Invoke(() => SetAutoAvoid(AutoAvoidTrayItem.Checked));
-        trayMenu.Items.Add("Restore", null, (_, _) => Dispatcher.Invoke(RestoreOverlay));
-        trayMenu.Items.Add("Minimise", null, (_, _) => Dispatcher.Invoke(Minimise));
+        ShowOverlayTrayItem = new Forms.ToolStripMenuItem("Show overlay");
+        ShowOverlayTrayItem.Click += (_, _) => Dispatcher.Invoke(() => SetOverlayEnabled(!Settings.OverlayEnabled));
+        trayMenu.Items.Add(ShowOverlayTrayItem);
+        restoreTrayItem = trayMenu.Items.Add("Restore", null, (_, _) => Dispatcher.Invoke(RestoreOverlay));
+        minimiseTrayItem = trayMenu.Items.Add("Minimise", null, (_, _) => Dispatcher.Invoke(Minimise));
         trayMenu.Items.Add(AutoAvoidTrayItem);
         trayMenu.Items.Add("Settings", null, (_, _) => Dispatcher.Invoke(OpenSettings));
         trayMenu.Items.Add("Open Installation Folder", null, (_, _) => Dispatcher.Invoke(OpenInstallationFolder));
@@ -364,18 +370,17 @@ public sealed class OverlayWindow : Window
             trayIcon = Branding.CreateTrayIcon();
             tray = new Forms.NotifyIcon { Icon = trayIcon, Text = "Geurts Performance Prefect", Visible = true };
             tray.ContextMenuStrip = trayMenu;
-            tray.DoubleClick += (_, _) => Dispatcher.Invoke(RestoreOverlay);
+            tray.DoubleClick += (_, _) => Dispatcher.Invoke(() =>
+            {
+                if (Settings.OverlayEnabled) RestoreOverlay();
+                else OpenSettings();
+            });
         }
         Loaded += (_, _) =>
         {
-            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
             UpdateOverlayHeight();
             ClampToScreen();
             QueueAutoAvoidSnap();
-            if (!verification) StorageSense.Start();
-            if (!verification) AutomaticCompression.Start();
-            if (!verification) _ = HardwareInventory.RefreshAsync();
-            if (!verification && worker == null) { staleTimer.Start(); worker = Task.Factory.StartNew(SampleLoop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default); }
         };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F2) { OpenSettings(); e.Handled = true; } };
         Closing += OnClosing;
@@ -385,11 +390,24 @@ public sealed class OverlayWindow : Window
         DpiChanged += (_, _) => { UpdateOverlayHeight(); QueueAutoAvoidSnap(); };
         StateChanged += (_, _) =>
         {
-            if (closing) return;
+            if (closing || !Settings.OverlayEnabled) return;
             if (WindowState == WindowState.Minimized) ApplyMinimise();
             else if (WindowState == WindowState.Normal && !restoringOverlay) RestoreSettingsAfterMinimise();
         };
         ApplySettings();
+    }
+    internal void Start()
+    {
+        if (Settings.OverlayEnabled) Show();
+        else new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
+        if (verification) return;
+
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
+        StorageSense.Start();
+        AutomaticCompression.Start();
+        _ = HardwareInventory.RefreshAsync();
+        staleTimer.Start();
+        worker = Task.Factory.StartNew(SampleLoop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
     static bool IsInsideButton(DependencyObject obj)
     {
@@ -470,9 +488,9 @@ public sealed class OverlayWindow : Window
     {
         Settings.Normalise(); Topmost = Settings.AlwaysOnTop; Opacity = Settings.Opacity;
         ApplyHudLayout();
-        ShowInTaskbar = !Settings.MinimiseToTray;
+        ShowInTaskbar = Settings.OverlayEnabled && !Settings.MinimiseToTray;
         header.Visibility = Settings.AutoAvoid ? Visibility.Collapsed : Visibility.Visible;
-        if (WindowState == WindowState.Minimized) ApplyMinimise();
+        if (Settings.OverlayEnabled && WindowState == WindowState.Minimized) ApplyMinimise();
         surface.LayoutTransform = new ScaleTransform(Settings.Scale, Settings.Scale);
         UpdateOverlayHeight();
         foreach (var pair in rows) pair.Value.Visibility = Settings.Visible[pair.Key] ? Visibility.Visible : Visibility.Collapsed;
@@ -482,11 +500,20 @@ public sealed class OverlayWindow : Window
         Volatile.Write(ref monitorFps, Settings.Visible[Metric.ForegroundFps]);
         settingsWindow?.ApplyTopmostPreference();
         if (Latest != null) Receive(Latest);
+        ShowOverlayTrayItem.Checked = restoreTrayItem.Enabled = minimiseTrayItem.Enabled = Settings.OverlayEnabled;
         AutoAvoidTrayItem.Checked = Settings.AutoAvoid; autoAvoidMenuItem.IsChecked = Settings.AutoAvoid;
         AutoAvoidChanged?.Invoke(Settings.AutoAvoid);
         QueueAutoAvoidSnap();
     }
     public void Changed() { ApplySettings(); saveTimer.Stop(); saveTimer.Start(); SettingsChanged?.Invoke(); }
+    internal void SetOverlayEnabled(bool enabled)
+    {
+        if (IsExiting || Settings.OverlayEnabled == enabled) return;
+        Settings.OverlayEnabled = enabled;
+        if (enabled) RestoreOverlay(activate: settingsWindow?.IsActive != true);
+        else Hide();
+        Changed();
+    }
     void UpdateEmpty() => empty.Visibility = hudCollapsed || rows.Values.Concat(DriveRows.Values).Any(r => r.Visibility == Visibility.Visible) ? Visibility.Collapsed : Visibility.Visible;
     void ApplyHudLayout()
     {
@@ -675,7 +702,8 @@ public sealed class OverlayWindow : Window
     internal void OpenSettings(Func<OverlayWindow, SettingsWindow> create)
     {
         if (IsExiting) return;
-        RestoreOverlay();
+        if (Settings.OverlayEnabled) RestoreOverlay();
+        else restoreSettingsAfterMinimise = false;
         if (settingsWindow == null)
         {
             settingsWindow = create(this);
@@ -693,7 +721,7 @@ public sealed class OverlayWindow : Window
     }
     public void Minimise()
     {
-        if (closing) return;
+        if (closing || !Settings.OverlayEnabled) return;
         SaveSettings();
         if (WindowState == WindowState.Minimized) ApplyMinimise();
         else WindowState = WindowState.Minimized;
@@ -708,18 +736,21 @@ public sealed class OverlayWindow : Window
         if (Settings.MinimiseToTray) { ShowInTaskbar = false; Hide(); }
         else { ShowInTaskbar = true; if (!IsVisible) Show(); }
     }
-    public void RestoreOverlay()
+    public void RestoreOverlay() => RestoreOverlay(activate: true);
+    void RestoreOverlay(bool activate)
     {
-        if (closing) return;
+        if (closing || !Settings.OverlayEnabled) return;
         ShowInTaskbar = !Settings.MinimiseToTray;
         restoringOverlay = true;
+        ShowActivated = activate;
         try
         {
             WindowState = WindowState.Normal; Show();
             OverlayScreenPosition.Restore(new System.Windows.Interop.WindowInteropHelper(this).Handle);
-            ClampToScreen(); Activate();
+            ClampToScreen();
+            if (activate) Activate();
         }
-        finally { restoringOverlay = false; }
+        finally { restoringOverlay = false; ShowActivated = true; }
         RestoreSettingsAfterMinimise();
         QueueAutoAvoidSnap();
     }

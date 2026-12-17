@@ -112,6 +112,7 @@ internal sealed class SettingsHud
             System.Windows.Automation.AutomationProperties.SetName(button,"Overlay " + name.ToLowerInvariant());
             button.Click += (_,_) => SelectOverlayPage(name); pageButtons[name] = button; navigation.Children.Add(button);
         }
+        original.Children.Add(window.ShowOverlayToggle);
         original.Children.Add(navigation);
         var columns = new Grid(); columns.ColumnDefinitions.Add(new()); columns.ColumnDefinitions.Add(new() { Width = new GridLength(238) });
         var pages = new StackPanel(); foreach (var page in overlayPages.Values) pages.Children.Add(page);

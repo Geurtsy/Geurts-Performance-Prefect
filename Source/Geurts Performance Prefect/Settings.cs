@@ -23,6 +23,7 @@ public static class MetricInfo
 
 public sealed class OverlaySettings
 {
+    public bool OverlayEnabled { get; set; } = true;
     public HudLayout HudLayout { get; set; } = HudLayout.StandardVertical;
     public Dictionary<Metric, bool> Visible { get; set; } = MetricInfo.All.ToDictionary(m => m, _ => true);
     public bool AlwaysOnTop { get; set; } = true;

@@ -383,13 +383,14 @@ public partial class App : Application
             if (result.Started) { Shutdown(); return; }
             MessageBox.Show(result.Error, "Geurts Performance Prefect · Administrator startup", MessageBoxButton.OK, MessageBoxImage.Information);
         }
-        MainWindow = new OverlayWindow(store, settings);
-        MainWindow.Show();
-        _ = ApplyStartupPowerOptionsAsync((OverlayWindow)MainWindow);
-        if (e.Args.Contains("--console")) ((OverlayWindow)MainWindow).OpenConsole();
-        else if (e.Args.Contains("--security")) ((OverlayWindow)MainWindow).OpenSecurity();
-        else if (e.Args.Contains("--settings")) ((OverlayWindow)MainWindow).OpenSettings();
-        _ = ((OverlayWindow)MainWindow).Downloads.RunOnStartupAsync(((OverlayWindow)MainWindow).Settings);
+        var mainOverlay = new OverlayWindow(store, settings);
+        MainWindow = mainOverlay;
+        mainOverlay.Start();
+        _ = ApplyStartupPowerOptionsAsync(mainOverlay);
+        if (e.Args.Contains("--console")) mainOverlay.OpenConsole();
+        else if (e.Args.Contains("--security")) mainOverlay.OpenSecurity();
+        else if (e.Args.Contains("--settings")) mainOverlay.OpenSettings();
+        _ = mainOverlay.Downloads.RunOnStartupAsync(settings);
         _ = PawnIOInstaller.InstallIfMissingAsync();
     }
     static async Task ApplyStartupPowerOptionsAsync(OverlayWindow overlay)

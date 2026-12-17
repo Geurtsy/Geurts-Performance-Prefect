@@ -187,7 +187,9 @@ public static class Verification
         Check(store.Save(backup) && store.Load().CoreParkingPreviousValues[original.Scheme] == 25, "Per-plan restoration values survive restart");
         File.WriteAllText(store.Path, "{\"CoreParkingPreviousValues\":null}");
         Check(store.Load().CoreParkingPreviousValues.Count == 0, "Older settings and null restoration data remain compatible");
-        Check(store.Load().MinimiseToTray, "Older settings default to minimising to tray");
+        var olderSettings = store.Load();
+        Check(olderSettings.MinimiseToTray, "Older settings default to minimising to tray");
+        Check(olderSettings.OverlayEnabled, "Older settings default to showing the overlay");
         Check(!store.Load().AutoAvoid, "Older settings leave Auto-avoid off");
         Check(store.Load().AutoAvoidAvailableCorners.SetEquals(Enum.GetValues<ScreenCorner>()), "Older settings allow every Auto-avoid corner");
         foreach (var json in new[] { "null", "[]", "[99]" })

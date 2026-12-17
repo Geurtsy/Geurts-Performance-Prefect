@@ -527,6 +527,12 @@ your preferences, close Prefect and reopen it. The replacement waits for the old
 session to exit. If saving preferences or launching fails, the app stays open
 and explains the problem. Your administrator startup preference still applies.
 
+Turn **Show overlay** off under **Settings → Overlay**, in the notification tray
+menu, or by choosing **Hide overlay** from the overlay's right-click menu.
+Prefect continues running in the tray and remembers the choice after restarting.
+Use **Show overlay** in the tray menu to bring it back. Double-clicking the tray
+icon while the overlay is off opens Settings.
+
 Under **Settings → Overlay → Overlay monitor**, choose which display hosts the
 overlay. Choices show the Windows display name, resolution and primary display.
 The selection saves automatically and applies to dragging, Reset position and
